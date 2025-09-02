@@ -4102,6 +4102,46 @@ class ChangelistTest(unittest.TestCase):
         mockRunPostHook.assert_called_once_with(True, 'parent-commit',
                                                 change_desc.description)
 
+    @mock.patch('git_cl._prepare_superproject_push_option', return_value=None)
+    @mock.patch('gclient_utils.CheckCallAndFilter')
+    def test_git_push_auth_error_improvement(self, mock_check_call,
+                                             mock_superproject):
+        """Test that cryptic auth errors from git-credential-luci are improved."""
+        # Mock the subprocess error with the cryptic message
+        cryptic_error = (
+            b'Failed to checkReAuth: check Gerrit ReAuth: check rapt: '
+            b'rpc error: code = NotFound desc = not found')
+        mock_check_call.side_effect = callError(code=1,
+                                                cmd=['git', 'push'],
+                                                stdout=cryptic_error,
+                                                stderr=b'')
+
+        cl = git_cl.Changelist()
+        cl.branch = 'test-branch'
+        cl.branchref = 'refs/heads/test-branch'
+
+        # Mock the required methods for git push
+        metadata = {
+            'gerrit_host': 'test.googlesource.com',
+            'title': 'Test Title',
+            'change_id': 'Itest123',
+            'description': 'Test description'
+        }
+        with mock.patch.object(cl,
+                               'GetRemoteUrl',
+                               return_value='https://test.googlesource.com'):
+            with mock.patch.object(cl,
+                                   'GetGerritHost',
+                                   return_value='test.googlesource.com'):
+                with self.assertRaises(git_cl.GitPushError) as cm:
+                    cl._RunGitPushWithTraces('HEAD:refs/for/main', [], metadata)
+
+        error_message = str(cm.exception)
+        self.assertIn('Authentication failed', error_message)
+        self.assertIn('luci-auth login', error_message)
+        self.assertIn('git cl creds-check', error_message)
+        self.assertIn('Original error:', error_message)
+
 
 class CMDTestCaseBase(unittest.TestCase):
     _STATUSES = [

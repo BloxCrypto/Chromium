@@ -3025,6 +3025,14 @@ class Changelist(object):
             push_stdout = push_stdout.decode('utf-8', 'replace')
         except subprocess2.CalledProcessError as e:
             push_returncode = e.returncode
+            if 'Failed to checkReAuth: check Gerrit ReAuth: check rapt:' in str(
+                    e.stdout):
+                raise GitPushError(
+                    'Authentication failed: Unable to verify Gerrit credentials.\n'
+                    'Please run: luci-auth login\n\n'
+                    'For more diagnosis: git cl creds-check\n'
+                    f'Original error: {e.stdout.decode("utf-8", "replace").strip()}'
+                )
             if 'blocked keyword' in str(e.stdout) or 'banned word' in str(
                     e.stdout):
                 raise GitPushError(
